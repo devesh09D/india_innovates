@@ -1,0 +1,1 @@
+tailwind.config.ts(61,3): error TS2353: Object literal may only specify known properties, and 'safelist' does not exist in type 'UserConfig'.

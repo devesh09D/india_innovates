@@ -1,0 +1,183 @@
+// PS-CRM Prisma Schema
+// Database: PostgreSQL with PostGIS for geospatial queries
+
+generator client {
+  provider        = "prisma-client-js"
+}
+
+datasource db {
+  provider   = "postgresql"
+}
+
+enum GrievanceStatus {
+  PENDING
+  ACKNOWLEDGED
+  IN_REVIEW
+  ASSIGNED
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+  REJECTED
+}
+
+enum SeverityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Category {
+  POTHOLE
+  SEWAGE
+  WATER_SUPPLY
+  ELECTRICITY
+  GARBAGE
+  STREET_LIGHT
+  PUBLIC_PROPERTY
+  NOISE_POLLUTION
+  AIR_QUALITY
+  OTHER
+}
+
+enum Department {
+  PWD
+  WATER_BOARD
+  ELECTRICITY_DEPT
+  SANITATION
+  MUNICIPAL_CORP
+  TRAFFIC_POLICE
+  ENVIRONMENT
+  OTHER
+}
+
+model Citizen {
+  id              String      @id @default(cuid())
+  encryptedNid    String      @unique // RSA-256 encrypted National ID
+  phoneHash       String      @unique // Hashed phone for WhatsApp notifications
+  email           String?     @unique
+  name            String
+  passwordHash    String      @default("")
+  preferredLang   String      @default("en")
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  grievances      Grievance[]
+
+  @@map("citizens")
+}
+
+model Grievance {
+  id              String          @id @default(cuid())
+  ticketNumber    String          @unique @default(cuid())
+  title           String
+  description     String
+  category        Category
+  severityLevel   SeverityLevel
+  status          GrievanceStatus @default(PENDING)
+  department      Department?
+
+  // Geospatial columns (PostGIS)
+  latitude        Float
+  longitude       Float
+  address         String
+  ward            String?
+  district        String?
+  state           String          @default("Maharashtra")
+
+  // Media
+  imageUrls       String[]
+  documentUrls    String[]
+
+  // AI Analysis
+  aiCategory      Category?
+  aiSeverity      SeverityLevel?
+  aiConfidence    Float?
+  aiAnalysisRaw   Json?
+
+  // SLA
+  slaDeadline     DateTime?
+  resolvedAt      DateTime?
+
+  // Relations
+  citizenId       String
+  citizen         Citizen         @relation(fields: [citizenId], references: [id])
+  statusHistory   StatusHistory[]
+  comments        Comment[]
+  upvotes         Int             @default(0)
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([latitude, longitude])
+  @@index([status])
+  @@index([category])
+  @@index([severityLevel])
+  @@index([citizenId])
+  @@map("grievances")
+}
+
+model StatusHistory {
+  id          String          @id @default(cuid())
+  grievanceId String
+  grievance   Grievance       @relation(fields: [grievanceId], references: [id])
+  status      GrievanceStatus
+  note        String?
+  updatedBy   String?         // Admin/department officer ID
+  department  Department?
+  createdAt   DateTime        @default(now())
+
+  @@map("status_history")
+}
+
+model Comment {
+  id          String    @id @default(cuid())
+  grievanceId String
+  grievance   Grievance @relation(fields: [grievanceId], references: [id])
+  authorId    String
+  authorType  String    // "CITIZEN" | "ADMIN" | "OFFICER"
+  content     String
+  isInternal  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@map("comments")
+}
+
+model AdminUser {
+  id          String     @id @default(cuid())
+  email       String     @unique
+  name        String
+  passwordHash String    @default("")
+  department  Department
+  role        String     @default("OFFICER") // OFFICER | ADMIN | SUPER_ADMIN
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("admin_users")
+}
+
+model RiskCluster {
+  id          String    @id @default(cuid())
+  latitude    Float
+  longitude   Float
+  radius      Float     // meters
+  category    Category
+  riskScore   Float
+  issueCount  Int
+  label       String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("risk_clusters")
+}
+
+model ImpactStats {
+  id              String    @id @default(cuid())
+  resolvedLast24h Int       @default(0)
+  resolvedTotal   Int       @default(0)
+  pendingTotal    Int       @default(0)
+  avgResolutionHours Float  @default(0)
+  date            DateTime  @default(now())
+
+  @@map("impact_stats")
+}
